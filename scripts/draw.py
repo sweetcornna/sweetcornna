@@ -8,6 +8,7 @@ FONT_DIR holds JetBrainsMono.ttf and NotoSansSC.ttf from github.com/google/fonts
 import base64
 import io
 import pathlib
+import re
 import sys
 from xml.sax.saxutils import escape
 
@@ -167,20 +168,77 @@ def band(*ys):
 YEL, COR, SKY, PINK, MINT, LILAC, WHITE, ORG = "#ffd91f", "#ff5a3c", "#8fd6ff", "#ffb3d4", "#9df0c4", "#cbb7ff", "#fffaf0", "#ff9a2e"
 BLUE, RED, MAG, GREEN, VIO = "#2a1fe0", "#f5301c", "#d9107a", "#006b4a", "#5a14d1"
 
-FIELDS, COVERS = [], []
+FIELDS = []
 SECTIONS = [("hero", 800), ("year", 440), ("mathodology", 490), ("free-search-mcp", 530), ("Super-Cage", 540),
-            ("university-helper", 500), ("upstream", 480), ("Dormice", 490), ("hermes-agent", 490), ("openclaw", 500), ("hi", 480)]
+            ("university-helper", 500), ("upstream", 480), ("Dormice", 490), ("hermes-agent", 490), ("openclaw", 500), ("sub2api", 510), ("hi", 480)]
 TOP = dict(zip([s[0] for s in SECTIONS], np.cumsum([0] + [s[1] for s in SECTIONS]).tolist()))
 # other people's projects I have merged work into
-REPO = {"Dormice": "BitMiracle-AI/Dormice", "hermes-agent": "NousResearch/hermes-agent", "openclaw": "openclaw/openclaw"}
+REPO = {"Dormice": "BitMiracle-AI/Dormice", "hermes-agent": "NousResearch/hermes-agent", "openclaw": "openclaw/openclaw", "sub2api": "Wei-Shaw/sub2api"}
 # on a phone the captions move under the pictures: section, height where the line runs straight down, pixels to add
-ROOM = [("year", 120, 74), ("year", 250, 28), ("year", 439, 62)] + [(s, h - 1, 118) for s, h in SECTIONS[2:10] if s != "upstream"] + [("hi", 479, 100)]
+ROOM = [("year", 120, 74), ("year", 250, 28), ("year", 439, 62)] + [(s, h - 1, 118) for s, h in SECTIONS[2:11] if s != "upstream"] + [("hi", 479, 100)]
 
 
-def cut(sec, shape, ground, ink, ink2, drift=None, pace=0):
-    """Lay down a piece of paper; with drift it sways between two shapes, and the type on it changes ink as the edge passes."""
+def cut(sec, shape, ground, ink=None, ink2=None, drift=None, pace=0):
+    """Lay down a piece of paper; with drift it sways between two shapes, and the type on it changes ink as the edge passes.
+    Without ink it hides the type under it."""
     FIELDS.append((sec, [shape] if drift is None else [shape, drift], pace, ground, ink, ink2))
     return sec, shape
+
+
+def beside(q, side, to=1):
+    """The line side pixels off a curve given by its four handles, and which way it runs at its end."""
+    a, b, c, d = np.array(q, float)
+    t = np.linspace(0, to, 200)[:, None]
+    p = a * (1 - t) ** 3 + 3 * b * t * (1 - t) ** 2 + 3 * c * t * t * (1 - t) + d * t ** 3
+    v = np.gradient(p, axis=0)
+    v /= np.hypot(*v.T)[:, None]
+    return p + side * np.stack([v[:, 1], -v[:, 0]], 1)
+
+
+def ring(x, y, r, a0, a1):
+    a = rad(np.linspace(a0, a1, 200))
+    return np.stack([x + r * np.cos(a), y + r * np.sin(a)], 1)
+
+
+def poly(*pts):
+    """A shape with straight edges."""
+    q = np.array(pts, float)
+    return np.concatenate([q[:1]] + [np.array([a + (b - a) / 3, b - (b - a) / 3, b]) for a, b in zip(q, np.roll(q, -1, 0))])
+
+
+def around(q, n):
+    """A shape through n points spaced evenly along a closed outline."""
+    q = np.r_[q, q[:1]]
+    d = np.r_[0, np.cumsum(np.hypot(*np.diff(q, axis=0).T))]
+    s = np.linspace(0, d[-1], n + 1)[:-1]
+    return blob(*np.stack([np.interp(s, d, q[:, 0]), np.interp(s, d, q[:, 1])], 1))
+
+
+def ribbon(p, half):
+    """A strip of paper with round ends along a line."""
+    v = np.gradient(p, axis=0)
+    v /= np.hypot(*v.T)[:, None]
+    n = np.stack([v[:, 1], -v[:, 0]], 1) * half
+    a = rad(np.linspace(0, 180, 40))[1:-1, None]
+    cap = lambda i, s: p[i] + s * n[i] * np.cos(a) + s * v[i] * half * np.sin(a)
+    q = np.concatenate([p + n, cap(-1, 1), p[::-1] - n[::-1], cap(0, -1)])
+    return around(q, int(np.hypot(*np.diff(q, axis=0).T).sum() / half * 1.6))
+
+
+def moon(x, y, r, turn):
+    """A crescent: a disc with a smaller disc bitten out."""
+    d, r2 = r * .42, r * .86
+    a = np.degrees(np.arccos((d * d + r * r - r2 * r2) / (2 * d * r)))
+    b = np.degrees(np.arctan2(r * np.sin(rad(a)), r * np.cos(rad(a)) - d))
+    x2, y2 = x + d * np.cos(rad(turn)), y + d * np.sin(rad(turn))
+    return around(np.r_[ring(x, y, r, turn + a, turn + 360 - a), ring(x2, y2, r2, turn + 360 - b, turn + b)], 40)
+
+
+# one flight path, and the paper planes on it: how far along, size
+ROUTE = [[(784, 40), (784, 175), (700, 388), (522, 388)], [(522, 388), (428, 388), (356, 322), (356, 236)],
+         [(356, 236), (356, 150), (428, 84), (522, 84)], [(522, 84), (700, 84), (784, 300), (784, 440)]]
+PLANES = [(.17, 74), (.45, 56), (.7, 42)]
+ARCHES = [("claude", 250, COR, WHITE), ("openai", 190, YEL, BLUE), ("gemini", 130, SKY, BLUE), ("grok", 70, LILAC, BLUE)]
 
 
 def zed(L, x, y, w, h, r):
@@ -264,47 +322,42 @@ def draw():
     L.bez(775, 432, 784, 450, 784, 500)
 
     L.top = TOP["upstream"]
-    L.say("upstream").bez(784, 200, 640, 262, 480, 268).mark("river").bez(300, 274, 150, 320, 150, 480)
+    L.say("upstream").to(784, 86).pen(-1).bez(784, 200, 640, 262, 480, 268).pen(0).mark("river").bez(300, 274, 150, 320, 150, 480)
 
     L.top = TOP["Dormice"]
-    L.say("Dormice").bez(150, 80, 190, 144, 290, 144).arc(290, 272, -90, -48).pen(3, 1)
-    L.arc(290, 272, -48, 205).pen(0)
-    L.bez(212, 130, 330, 46, 480, 46).bez(690, 46, 784, 60, 784, 190).to(784, 490)
+    L.say("Dormice").bez(150, 120, 62, 130, 62, 270).to(62, 318).arc(88, 318, 180, 0).to(114, 300).pen(1, 1)
+    L.arc(300, 300, 180, 360).pen(0).to(486, 330).arc(446, 330, 0, 90).pen(2, 1)
+    x = np.linspace(446, 146, 300)
+    L.curve(np.stack([x, 370 - 9 * np.sin((446 - x) / 150 * 2 * np.pi)], 1)).pen(0)
+    L.to(116, 370).arc(116, 404, 270, 90).to(740, 438).arc(740, 482, 270, 360).to(784, 490)
 
     L.top = TOP["hermes-agent"]
-    heel, r = np.array([600, 178.]), 18.5
-    u, v = np.array([-np.cos(rad(28)), -np.sin(rad(28))]), np.array([-np.sin(rad(28)), np.cos(rad(28))])
-    spot = lambda along, row: heel + u * (along - .531 * row * 2 * r) + v * row * 2 * r
-    turn = lambda along, row, a0, a1: L.curve(spot(along, row) + v * r + r * (np.cos(rad(np.linspace(a0, a1, 60)))[:, None] * u + np.sin(rad(np.linspace(a0, a1, 60)))[:, None] * v))
-    L.say("hermes-agent").bez(784, 190, *(heel - u * 110), *heel).pen(1, 1)
-    for n, far in enumerate((290, 225, 155)):
-        row = 2 * n
-        L.to(*spot(far, row))
-        turn(far, row, -90, 90)
-        back = spot(far, row) + v * 2 * r
-        if n < 2:
-            L.to(*(back - u * (far + .531 * 2 * r)))
-            c = L.at + v * r
-            a = rad(np.linspace(-90, -270, 60))[:, None]
-            L.curve(c + r * (np.cos(a) * u + np.sin(a) * v)).to(*spot(0, row + 2))
-        else:
-            L.to(*(back - u * far))
-    L.pen(0)
-    x, y = L.at
-    L.bez(x + 60, y + 32, 784, 390, 784, 490)
+    L.say("hermes-agent").to(784, 40)
+    L.weave(np.concatenate([beside(q, 0)[bool(n):] for n, q in enumerate(ROUTE)]), 1).pen(0).to(784, 490)
 
     L.top = TOP["openclaw"]
-    L.say("openclaw").to(784, 380).arc(724, 380, 0, 90).to(420, 440).bez(350, 440, 330, 430, 330, 392).pen(2, 1)
-    L.bez(330, 320, 456, 320, 456, 220).to(456, 180).arc(426, 180, 0, -180).to(396, 226).arc(346, 226, 0, 180).to(296, 150)
-    L.arc(204, 150, 0, -180).bez(112, 300, 274, 290, 274, 392).pen(0)
-    L.bez(274, 450, 62, 400, 62, 500)
+    L.say("openclaw").to(784, 392).arc(746, 392, 0, 90).to(300, 430).arc(300, 405, 90, 270).pen(2, 1)
+    L.arc(300, 250, 90, -90, 130).pen(0).arc(300, 150, -90, -270).pen(2, 1)
+    L.arc(300, 250, -90, 90, 70).pen(0).bez(262, 320, 262, 275, 222, 275).pen(2, 1)
+    L.arc(222, 205, 90, 270, 70).pen(0).arc(222, 105, 90, -90).pen(2, 1)
+    L.arc(222, 205, 270, 90, 130).pen(0).arc(222, 361, -90, 90)
+    L.bez(130, 387, 62, 410, 62, 500)
+
+    L.top = TOP["sub2api"]
+    L.say("sub2api").to(62, 395).arc(107, 395, 180, 90).to(267, 440).arc(267, 395, 90, 0).to(312, 385)
+    for n, (word, r, _, _) in enumerate(ARCHES):
+        a, b = (180, 360) if n % 2 == 0 else (360, 180)
+        L.say(word).pen(2, 1).arc(562, 385, a, b, r).say("sub2api").pen(0)
+        if n < 3:
+            L.arc(562 + (r - 30) * (1 if n % 2 == 0 else -1), 385, *((0, 180) if n % 2 == 0 else (180, 0)))
+    L.to(492, 432).arc(449, 432, 0, 90).to(97, 475).arc(97, 510, 270, 180)
 
     L.top = TOP["hi"]
     L.say("hi").bez(62, 50, 150, 10, 150, 66).pen(3, 2).to(150, 380).pen(0)
     L.to(150, 392).arc(166, 392, 180, 0).to(182, 300).bez(182, 270, 150, 280, 150, 238).pen(3, 1)
     L.arc(236, 238, 180, 360).to(322, 380).pen(0)
     L.to(322, 392).arc(381, 392, 180, 0).to(440, 380).pen(3, 1).to(440, 178).pen(0)
-    L.bez(440, 130, 384, 130, 384, 78).arc(440, 78, 180, 480)
+    L.to(440, 134)
     return L
 
 
@@ -316,48 +369,38 @@ def paper():
         blob((-60, 470), (120, 580), (260, 540), (420, 640), (560, 590), (640, 900), (-60, 900)), 17)
     cut("year", band(20, -30, 0, 30, -40, 10), PINK, RED, BLUE)
     cut("mathodology", band(10, 0, 30, -20, 10), MINT, BLUE, RED)
-    cut("mathodology", blob((420, 60), (640, 20), (760, 170), (620, 260), (690, 420), (480, 470), (380, 300)), WHITE, RED, BLUE,
-        blob((500, 40), (690, 60), (700, 200), (740, 340), (600, 460), (430, 400), (440, 210)), 13)
+    cut("mathodology", disc(560, 236, 172), WHITE, RED, BLUE, disc(588, 252, 172), 13)
     cut("free-search-mcp", band(-20, 40, 0, -30, 20), SKY, BLUE, RED)
-    cut("free-search-mcp", blob((60, 330), (260, 230), (480, 300), (560, 480), (300, 560), (40, 500)), YEL, RED, BLUE,
-        blob((20, 230), (230, 300), (430, 220), (560, 480), (300, 560), (40, 500)), 15)
-    cut("free-search-mcp", disc(262, 230, 34), RED, YEL, WHITE)
+    cut("free-search-mcp", disc(214, 282, 186), YEL, RED, BLUE, disc(306, 270, 186), 15)
     cut("Super-Cage", band(20, -20, 10, 40, 0), YEL, BLUE, RED)
-    cut("Super-Cage", blob((420, 306), (470, 322), (530, 288), (588, 262), (606, 214), (650, 194), (690, 220), (694, 290), (664, 366), (596, 408), (520, 402), (464, 366), (424, 350)), COR, WHITE, YEL)
-    cut("Super-Cage", blob((688, 222), (736, 240), (690, 258)), ORG, BLUE, BLUE)
-    cut("Super-Cage", blob((474, 336), (540, 308), (606, 306), (628, 336), (590, 378), (530, 380)), PINK, BLUE, BLUE)
-    cut("Super-Cage", disc(642, 232, 9), BLUE, YEL, YEL)
+    cut("Super-Cage", disc(552, 318, 96), COR, WHITE, YEL, disc(552, 272, 96), 14)
     cut("university-helper", band(-10, 30, -20, 20, -10), LILAC, VIO, RED)
-    cut("university-helper", blob((190, 20), (330, 40), (420, 170), (400, 330), (250, 430), (90, 400), (240, 340), (300, 220), (270, 90)), YEL, RED, VIO,
-        blob((230, 30), (370, 70), (430, 210), (370, 360), (210, 420), (60, 350), (220, 320), (310, 230), (300, 120)), 16)
+    cut("university-helper", moon(236, 226, 196, 192), YEL, RED, VIO, moon(236, 226, 196, 216), 16)
     cut("upstream", band(-20, 20, -10, 30, 0), MINT, BLUE, RED)
     cut("Dormice", band(30, -10, -20, 20, 0), WHITE, BLUE, RED)
-    cut("Dormice", disc(290, 272, 176), ORG, BLUE, WHITE)
-    cut("Dormice", disc(304, 286, 82), YEL, BLUE, RED)
-    cut("Dormice", disc(180, 150, 27), COR, WHITE, WHITE)
-    cut("Dormice", disc(292, 146, 27), COR, WHITE, WHITE)
-    COVERS.append((2, cut("Dormice", disc(236, 208, 72), PINK, MAG, MAG)))
-    for x in (208, 262):
-        cut("Dormice", blob((x - 15, 204), (x, 217), (x + 15, 204), (x, 211)), BLUE, WHITE, WHITE)
-    cut("Dormice", disc(235, 236, 7), BLUE, WHITE, WHITE)
-    cut("hermes-agent", band(-20, 20, 0, -30, 20), SKY, BLUE, RED)
-    cut("hermes-agent", blob((610, 140), (470, 72), (350, 22), (302, 62), (346, 128), (366, 196), (400, 262), (424, 330), (510, 380), (600, 380)), WHITE, BLUE, RED,
-        blob((610, 156), (470, 92), (340, 46), (284, 80), (330, 150), (350, 214), (386, 280), (412, 346), (510, 390), (600, 380)), 11)
-    COVERS.append((2, cut("hermes-agent", blob((552, 178), (562, 166), (578, 172), (606, 190), (636, 182), (654, 166), (670, 172), (684, 224), (728, 276), (788, 304), (818, 340), (814, 384),
-                                               (690, 392), (560, 390), (548, 372), (556, 280)), COR, WHITE, YEL)))
-    COVERS.append((2, cut("hermes-agent", blob((548, 380), (680, 380), (816, 372), (828, 388), (816, 406), (690, 412), (552, 410), (540, 396)), BLUE, WHITE, WHITE)))
-    for x, y in ((664, 232), (686, 262), (714, 288)):
-        cut("hermes-agent", blob((x - 38, y + 24), (x - 34, y + 32), (x + 4, y + 8), (x + 1, y - 1)), YEL, BLUE, BLUE)
-    cut("openclaw", band(20, -20, 20, 0, -30), PINK, BLUE, RED)
-    cut("openclaw", blob((372, 404), (392, 358), (462, 312), (494, 236), (488, 160), (462, 112), (420, 66), (414, 112), (374, 150), (362, 214), (346, 244), (328, 214), (326, 150), (342, 92), (352, 30), (300, 34),
-                         (200, 20), (110, 58), (76, 140), (88, 240), (146, 324), (216, 366), (234, 404), (222, 470), (384, 470)),
-        RED, "#fff6d8", YEL,
-        blob((372, 404), (392, 358), (466, 312), (502, 238), (494, 164), (462, 116), (406, 76), (408, 116), (374, 152), (362, 214), (346, 244), (328, 214), (326, 150), (350, 98), (374, 44), (304, 34),
-             (200, 16), (106, 56), (72, 140), (84, 240), (144, 326), (216, 366), (234, 404), (222, 470), (384, 470)), 5)
+    cut("Dormice", disc(300, 292, 150), COR, WHITE, YEL, disc(300, 312, 150), 12)
+    cut("Dormice", band(296, 308, 292, 306, 294, 304), SKY, BLUE, BLUE, band(306, 294, 306, 292, 306, 294), 6)
+    cut("hermes-agent", band(-20, 20, 0, -30, 20), PINK, BLUE, RED)
+    cut("hermes-agent", disc(500, 246, 176), SKY, BLUE, RED, disc(540, 226, 176), 14)
+    way = np.concatenate([beside(q, 0) for q in ROUTE])
+    for far, size in PLANES:
+        i = int(far * len(way))
+        u = way[i - 3] - way[i + 3]
+        u /= np.hypot(*u)
+        v = np.array([-u[1], u[0]])
+        at = lambda x, y: way[i] + size * (x * u + y * v)
+        cut("hermes-agent", poly(at(1, 0), at(-.86, -.74), at(-.52, -.06)), WHITE)
+        cut("hermes-agent", poly(at(1, 0), at(-.52, .06), at(-.86, .74)), WHITE)
+        cut("hermes-agent", poly(at(1, 0), at(-.52, -.06), at(-.78, 0), at(-.52, .06)), COR)
+    cut("openclaw", band(20, -20, 20, 0, -30), MINT, BLUE, RED)
+    cut("openclaw", around(ring(223, 205, 164, 90, 270), 26), RED, "#fff6d8", YEL, around(ring(216, 205, 164, 90, 270), 26), 6)
+    cut("openclaw", around(ring(299, 250, 164, -90, 90), 26), WHITE, BLUE, RED, around(ring(306, 250, 164, -90, 90), 26), 6)
+    cut("sub2api", band(0, 25, -15, 20, -10), WHITE, BLUE, RED)
+    for _, r, ground, ink in ARCHES:
+        cut("sub2api", ribbon(ring(562, 385, r, 180, 360), 29), ground, ink, ink)
     cut("hi", band(-20, 10, 40, 0, -30), YEL, BLUE, RED)
-    cut("hi", blob((230, 60), (420, 20), (560, 120), (500, 300), (540, 520), (200, 520), (260, 300)), COR, "#fff6d8", YEL,
-        blob((300, 40), (440, 10), (540, 90), (560, 280), (480, 520), (140, 520), (210, 330)), 14)
-    cut("hi", disc(440, 78, 34), BLUE, WHITE, WHITE)
+    cut("hi", disc(330, 252, 176), COR, "#fff6d8", YEL, disc(350, 240, 176), 14)
+    cut("hi", disc(440, 100, 32), BLUE)
 
 
 # ---------------------------------------------------------------- words
@@ -374,6 +417,11 @@ W = {
         "Dormice": ["SLEEP WHEN IDLE. ", "WAKE IN FIFTY MILLISECONDS. ", "FREEZE, STOP, ARCHIVE, RESTORE. ", "ONE MACHINE. ", "SANDBOXES THAT LIVE FOREVER. ", "IDLE COSTS NOTHING. ", "CURL UP. "],
         "hermes-agent": ["CARRY THE WORD. ", "FAST FEET. ", "MESSAGES WAIT IN LINE. ", "RUN, RUN, RUN. ", "NOTHING GETS OVERWRITTEN. ", "NEXT MESSAGE, PLEASE. ", "DELIVERED. "],
         "openclaw": ["PINCH. ", "NO MORE REPEATED CONTEXT. ", "THE RIGHT SESSION. ", "TELEGRAM, WEBCHAT, FEISHU. ", "SAY SO WHEN YOU ARE DONE. ", "OPEN, CLOSE. ", "SNAP. "],
+        "sub2api": ["COME IN. ", "MANY ACCOUNTS. ", "THE RIGHT ADDRESS. ", "ONE WAY IN. ", "ASK ANY OF THEM. ", "SAME DOOR. ", "PASS IT ON. "],
+        "claude": ["CLAUDE. "],
+        "openai": ["OPENAI. "],
+        "gemini": ["GEMINI. "],
+        "grok": ["GROK. "],
         "upstream": ["MERGED. "],
         "hi": ["WRITE TO ME. ", "SAY HELLO. ", "TELL ME WHAT YOU ARE BUILDING. ", "THE LINE ENDS HERE. ", "HI, HI, HI. ", "BUG REPORTS WELCOME. ", "SEE YOU UPSTREAM. "],
     },
@@ -387,6 +435,11 @@ W = {
         "Dormice": ["闲着就睡。", "五十毫秒醒来。", "冻结，停机，归档，恢复。", "一台机器就够。", "沙箱一直都在。", "空闲不花钱。", "蜷起来。"],
         "hermes-agent": ["把话带到。", "跑得快。", "消息排队等着。", "跑，跑，跑。", "不会互相覆盖。", "下一条。", "送到了。"],
         "openclaw": ["夹住。", "上下文不再重复。", "会话不会认错。", "电报，网页，飞书。", "做完了会说一声。", "张开，合上。", "咔嚓。"],
+        "sub2api": ["请进。", "账号有很多。", "地址不会错。", "入口只有一个。", "问谁都行。", "同一扇门。", "往下传。"],
+        "claude": ["CLAUDE. "],
+        "openai": ["OPENAI. "],
+        "gemini": ["GEMINI. "],
+        "grok": ["GROK. "],
         "upstream": ["合并。"],
         "hi": ["写信给我。", "打个招呼。", "说说你在做什么。", "线到这里收笔。", "你好你好。", "欢迎报错。", "上游见。"],
     },
@@ -405,6 +458,7 @@ SAY = {
         "Dormice": "Permanent sandboxes for AI agents. I work on the installer, firewall, health checks and file transfers.",
         "hermes-agent": "The agent from Nous Research. I made messages sent while it is busy wait in line.",
         "openclaw": "The personal AI assistant. I fixed repeated context in Telegram and session status in webchat.",
+        "sub2api": "One gateway for Claude, OpenAI, Gemini and Grok accounts. I fixed where it sends Antigravity requests.",
         "merged": "PRs merged",
         "upstream": "pull requests merged into other people’s projects",
     },
@@ -419,6 +473,7 @@ SAY = {
         "Dormice": "给 AI Agent 用的永久沙箱。我做安装脚本、防火墙、自检和文件传输。",
         "hermes-agent": "Nous Research 的智能体。它忙的时候收到的消息，我让它们排队处理。",
         "openclaw": "个人 AI 助理。我修了 Telegram 重复上下文和网页聊天的会话状态。",
+        "sub2api": "把 Claude、OpenAI、Gemini、Grok 账号接到同一个入口。我修了 Antigravity 请求发错地址的问题。",
         "merged": "个 PR 已合并",
         "upstream": "个 PR 合并进了别人的项目",
     },
@@ -428,7 +483,7 @@ STREAMS = [((1, 2), "OPENCLAW", RED), ((3,), "HERMES-AGENT", MAG), ((4,), "SUB2A
            ((-1, -2, -3, -4, -5, -6), "DORMICE", "#e85a00")]
 # where captions go: x, y, width on the desktop sheet, colour
 PLACE = {"mathodology": (40, 150, 256, BLUE), "free-search-mcp": (540, 120, 270, BLUE), "Super-Cage": (40, 130, 276, BLUE), "university-helper": (450, 70, 360, VIO),
-         "Dormice": (520, 170, 240, BLUE), "hermes-agent": (40, 130, 250, BLUE), "openclaw": (520, 120, 250, BLUE)}
+         "Dormice": (548, 96, 240, BLUE), "hermes-agent": (40, 130, 250, BLUE), "openclaw": (520, 120, 250, BLUE), "sub2api": (96, 104, 215, BLUE)}
 
 
 def width(s, em):
@@ -446,7 +501,7 @@ def wrap(text, em, w):
             else:
                 line = (line + " " + word).strip()
         return out + [line]
-    for c in text:
+    for c in re.findall("[!-~]+|.", text):
         if width(line + c, em) > w and c not in "，。、":
             out.append(line)
             line = ""
@@ -539,14 +594,7 @@ class Sheet:
         y0, h, w, em = self.tops[i], self.tops[i + 1] - self.tops[i], self.w, self.em
         self.h, self.set_, self.top_, self.used = h, [], [], set()
         self.rise = em * (.365 if self.lang == "en" else .38)
-        covers = [(z, self.fit(*s) - [0, y0]) for z, s in COVERS]
-        for z, a, b, half, word in self.pieces + [(99, 0, 0, -1, "")]:
-            while covers and covers[0][0] <= z:
-                c = covers.pop(0)[1]
-                if self.set_:
-                    far = ndi.distance_transform_edt(~self.mask(c, w, h, 60))
-                    x, y = np.clip((self.middle() + 60).astype(int), 0, [w + 119, h + 119]).T
-                    self.set_ = [g for g, d in zip(self.set_, far[y, x]) if d > em * .4]
+        for _, a, b, half, word in self.pieces:
             q, n = self.p[a:b + 1] - [0, y0], self.nrm[a:b + 1]
             wide = half * self.gap + em * .5
             if half < 0 or q[:, 1].max() + wide < 0 or q[:, 1].min() - wide > h:
@@ -615,8 +663,8 @@ class Sheet:
             shape = '<path d="%s"/>' % d[0]
             if sway:
                 shape = '<path class="m" d="%s">%s</path>' % (d[0], sway) + shape.replace("<path", '<path class="q"')
-            out.append('<g fill="%s">%s</g>' % (ground, shape) + self.letters(inside, inks))
-            if edge.any():
+            out.append('<g fill="%s">%s</g>' % (ground, shape) + (self.letters(inside, inks) if inks[0] else ""))
+            if inks[0] and edge.any():
                 out.append('<clipPath id="f%d">%s</clipPath><g clip-path="url(#f%d)">%s</g>' % (n, shape, n, self.letters(edge, inks)))
         return "".join(out)
 
@@ -637,7 +685,7 @@ class Sheet:
         x, y, w, ink = PLACE[name]
         big, small = (30, 15) if self.wide else (22, 13)
         if not self.wide:
-            x, y, w = 52 if name in ("Super-Cage", "openclaw") else 20, h - 92, 330 if name != "openclaw" else 320
+            x, y, w = 52 if name in ("Super-Cage", "openclaw", "sub2api") else 20, h - 92, 320 if name in ("openclaw", "sub2api") else 330
         self.type(x, y, name, big, ink)
         facts = "★ {stars:%s}" % REPO.get(name, name)
         if self.wide:
