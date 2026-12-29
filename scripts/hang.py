@@ -25,12 +25,13 @@ def ask(query):
 
 
 plates = {p.name: p.read_text() for p in PLATES.glob("*.svg")}
-repos = sorted({r for s in plates.values() for r in re.findall(r"{stars:([\w.-]+)}", s)})
+repos = sorted({r for s in plates.values() for r in re.findall(r"{stars:([\w./-]+)}", s)})
 data = ask("{user(login:\"%s\"){contributionsCollection{contributionCalendar{totalContributions "
            "weeks{contributionDays{weekday contributionCount}}}}}"
-           "search(type:ISSUE,first:1,query:\"author:%s is:pr is:merged %s\"){issueCount}%s}" % (
+           "search(type:ISSUE,first:1,query:\"author:%s is:pr is:merged %s\"){issueCount}%s%s}" % (
                LOGIN, LOGIN, " ".join("repo:" + r for r in UPSTREAM),
-               "".join("r%d:repository(owner:\"%s\",name:\"%s\"){stargazerCount}" % (i, LOGIN, r) for i, r in enumerate(repos))))
+               "".join("r%d:repository(owner:\"%s\",name:\"%s\"){stargazerCount}" % (i, *(r if "/" in r else LOGIN + "/" + r).split("/")) for i, r in enumerate(repos)),
+               "".join("p%d:search(type:ISSUE,first:1,query:\"author:%s is:pr is:merged repo:%s\"){issueCount}" % (i, LOGIN, r) for i, r in enumerate(UPSTREAM))))
 stars = {r: data["r%d" % i]["stargazerCount"] for i, r in enumerate(repos)}
 calendar = data["user"]["contributionsCollection"]["contributionCalendar"]
 weeks = [w["contributionDays"] for w in calendar["weeks"]]
@@ -52,7 +53,8 @@ def day(match):
 out = pathlib.Path(sys.argv[1])
 out.mkdir(parents=True, exist_ok=True)
 for name, svg in plates.items():
-    svg = re.sub(r"{stars:([\w.-]+)}", lambda m: f"{stars[m[1]]:,}", svg)
+    svg = re.sub(r"{stars:([\w./-]+)}", lambda m: f"{stars[m[1]]:,}", svg)
+    svg = re.sub(r"{prs:([\w./-]+)}", lambda m: str(data["p%d" % UPSTREAM.index(m[1])]["issueCount"]), svg)
     svg = re.sub(r"{day:(\d+):(\d):(.{5})}", day, svg)
     svg = svg.replace("{total}", f"{calendar['totalContributions']:,}").replace("{prs}", str(data["search"]["issueCount"]))
     (out / name).write_text(svg)

@@ -136,6 +136,13 @@ def blob(*pts):
     return np.concatenate(out)
 
 
+def trace(c):
+    """The points along a shape's edge."""
+    s = np.linspace(0, 1, 16)[:, None]
+    return np.concatenate([a * (1 - s) ** 3 + 3 * b * s * (1 - s) ** 2 + 3 * d * s * s * (1 - s) + e * s ** 3
+                           for a, b, d, e in zip(c[:-1:3], c[1::3], c[2::3], c[3::3])])
+
+
 def disc(x, y, r):
     k = .5523 * r
     return np.array([(x, y - r), (x + k, y - r), (x + r, y - k), (x + r, y), (x + r, y + k), (x + k, y + r), (x, y + r),
@@ -162,10 +169,12 @@ BLUE, RED, MAG, GREEN, VIO = "#2a1fe0", "#f5301c", "#d9107a", "#006b4a", "#5a14d
 
 FIELDS, COVERS = [], []
 SECTIONS = [("hero", 800), ("year", 440), ("mathodology", 490), ("free-search-mcp", 530), ("Super-Cage", 540),
-            ("university-helper", 500), ("corlinman", 520), ("universe", 520), ("upstream", 480), ("hi", 480)]
+            ("university-helper", 500), ("upstream", 480), ("Dormice", 490), ("hermes-agent", 490), ("openclaw", 500), ("hi", 480)]
 TOP = dict(zip([s[0] for s in SECTIONS], np.cumsum([0] + [s[1] for s in SECTIONS]).tolist()))
+# other people's projects I have merged work into
+REPO = {"Dormice": "BitMiracle-AI/Dormice", "hermes-agent": "NousResearch/hermes-agent", "openclaw": "openclaw/openclaw"}
 # on a phone the captions move under the pictures: section, height where the line runs straight down, pixels to add
-ROOM = [("year", 120, 74), ("year", 250, 28), ("year", 439, 62)] + [(s, h - 1, 118) for s, h in SECTIONS[2:8]] + [("hi", 479, 100)]
+ROOM = [("year", 120, 74), ("year", 250, 28), ("year", 439, 62)] + [(s, h - 1, 118) for s, h in SECTIONS[2:10] if s != "upstream"] + [("hi", 479, 100)]
 
 
 def cut(sec, shape, ground, ink, ink2, drift=None, pace=0):
@@ -254,28 +263,44 @@ def draw():
     zed(L, 650, 340, 96, 92, 21).pen(0)
     L.bez(775, 432, 784, 450, 784, 500)
 
-    L.top = TOP["corlinman"]
-    L.say("corlinman").bez(784, 130, 720, 150, 575, 165).pen(3, 2)
-    L.arc(575, 242, 270, -90).pen(3, 1)
-    L.to(450, 165).arc(450, 245, 270, 180).to(370, 372).arc(318, 372, 0, 200).pen(0)
-    x, y = L.at
-    L.bez(x + 18, y - 50, 62, 270, 62, 520)
-
-    L.top = TOP["universe"]
-    a = np.linspace(180, -180, 900)
-    e = lambda a: np.array([300, 262]) + np.stack([250 * np.cos(rad(a)) * .951 + 104 * np.sin(rad(a)) * .309,
-                                                   -250 * np.cos(rad(a)) * .309 + 104 * np.sin(rad(a)) * .951], 1)
-    q = e(a)
-    L.say("universe").bez(62, 150, 40, 270, *q[0]).pen(2, 3)
-    L.curve(q[:450]).pen(2, 1).curve(q[449:]).pen(0, 2)
-    L.curve(e(np.linspace(180, 60, 200)))
-    L.bez(560, 262, 700, 300, 712, 330).arc(690 + 0, 366, -58, 302).bez(760, 380, 784, 440, 784, 520)
-
     L.top = TOP["upstream"]
     L.say("upstream").bez(784, 200, 640, 262, 480, 268).mark("river").bez(300, 274, 150, 320, 150, 480)
 
+    L.top = TOP["Dormice"]
+    L.say("Dormice").bez(150, 80, 190, 144, 290, 144).arc(290, 272, -90, -48).pen(3, 1)
+    L.arc(290, 272, -48, 205).pen(0)
+    L.bez(212, 130, 330, 46, 480, 46).bez(690, 46, 784, 60, 784, 190).to(784, 490)
+
+    L.top = TOP["hermes-agent"]
+    heel, r = np.array([600, 178.]), 18.5
+    u, v = np.array([-np.cos(rad(28)), -np.sin(rad(28))]), np.array([-np.sin(rad(28)), np.cos(rad(28))])
+    spot = lambda along, row: heel + u * (along - .531 * row * 2 * r) + v * row * 2 * r
+    turn = lambda along, row, a0, a1: L.curve(spot(along, row) + v * r + r * (np.cos(rad(np.linspace(a0, a1, 60)))[:, None] * u + np.sin(rad(np.linspace(a0, a1, 60)))[:, None] * v))
+    L.say("hermes-agent").bez(784, 190, *(heel - u * 110), *heel).pen(1, 1)
+    for n, far in enumerate((290, 225, 155)):
+        row = 2 * n
+        L.to(*spot(far, row))
+        turn(far, row, -90, 90)
+        back = spot(far, row) + v * 2 * r
+        if n < 2:
+            L.to(*(back - u * (far + .531 * 2 * r)))
+            c = L.at + v * r
+            a = rad(np.linspace(-90, -270, 60))[:, None]
+            L.curve(c + r * (np.cos(a) * u + np.sin(a) * v)).to(*spot(0, row + 2))
+        else:
+            L.to(*(back - u * far))
+    L.pen(0)
+    x, y = L.at
+    L.bez(x + 60, y + 32, 784, 390, 784, 490)
+
+    L.top = TOP["openclaw"]
+    L.say("openclaw").to(784, 380).arc(724, 380, 0, 90).to(420, 440).bez(350, 440, 330, 430, 330, 392).pen(2, 1)
+    L.bez(330, 320, 456, 320, 456, 220).to(456, 180).arc(426, 180, 0, -180).to(396, 226).arc(346, 226, 0, 180).to(296, 150)
+    L.arc(204, 150, 0, -180).bez(112, 300, 274, 290, 274, 392).pen(0)
+    L.bez(274, 450, 62, 400, 62, 500)
+
     L.top = TOP["hi"]
-    L.say("hi").to(150, 30).pen(3, 2).to(150, 380).pen(0)
+    L.say("hi").bez(62, 50, 150, 10, 150, 66).pen(3, 2).to(150, 380).pen(0)
     L.to(150, 392).arc(166, 392, 180, 0).to(182, 300).bez(182, 270, 150, 280, 150, 238).pen(3, 1)
     L.arc(236, 238, 180, 360).to(322, 380).pen(0)
     L.to(322, 392).arc(381, 392, 180, 0).to(440, 380).pen(3, 1).to(440, 178).pen(0)
@@ -305,14 +330,30 @@ def paper():
     cut("university-helper", band(-10, 30, -20, 20, -10), LILAC, VIO, RED)
     cut("university-helper", blob((190, 20), (330, 40), (420, 170), (400, 330), (250, 430), (90, 400), (240, 340), (300, 220), (270, 90)), YEL, RED, VIO,
         blob((230, 30), (370, 70), (430, 210), (370, 360), (210, 420), (60, 350), (220, 320), (310, 230), (300, 120)), 16)
-    cut("corlinman", band(20, -20, 20, 0, -30), WHITE, BLUE, RED)
-    cut("corlinman", blob((400, 250), (440, 130), (560, 90), (700, 96), (800, 170), (822, 300), (812, 470), (738, 476), (722, 392), (640, 400), (622, 476),
-                          (546, 476), (530, 392), (440, 370)), PINK, MAG, BLUE)
-    cut("corlinman", disc(437, 262, 11), BLUE, PINK, PINK)
-    cut("universe", band(30, -10, -20, 20, 0), SKY, BLUE, MAG)
-    COVERS.append((2, cut("universe", disc(300, 262, 118), ORG, WHITE, WHITE)))
-    cut("universe", disc(690, 366, 24), MAG, WHITE, WHITE)
     cut("upstream", band(-20, 20, -10, 30, 0), MINT, BLUE, RED)
+    cut("Dormice", band(30, -10, -20, 20, 0), WHITE, BLUE, RED)
+    cut("Dormice", disc(290, 272, 176), ORG, BLUE, WHITE)
+    cut("Dormice", disc(304, 286, 82), YEL, BLUE, RED)
+    cut("Dormice", disc(180, 150, 27), COR, WHITE, WHITE)
+    cut("Dormice", disc(292, 146, 27), COR, WHITE, WHITE)
+    COVERS.append((2, cut("Dormice", disc(236, 208, 72), PINK, MAG, MAG)))
+    for x in (208, 262):
+        cut("Dormice", blob((x - 15, 204), (x, 217), (x + 15, 204), (x, 211)), BLUE, WHITE, WHITE)
+    cut("Dormice", disc(235, 236, 7), BLUE, WHITE, WHITE)
+    cut("hermes-agent", band(-20, 20, 0, -30, 20), SKY, BLUE, RED)
+    cut("hermes-agent", blob((610, 140), (470, 72), (350, 22), (302, 62), (346, 128), (366, 196), (400, 262), (424, 330), (510, 380), (600, 380)), WHITE, BLUE, RED,
+        blob((610, 156), (470, 92), (340, 46), (284, 80), (330, 150), (350, 214), (386, 280), (412, 346), (510, 390), (600, 380)), 11)
+    COVERS.append((2, cut("hermes-agent", blob((552, 178), (562, 166), (578, 172), (606, 190), (636, 182), (654, 166), (670, 172), (684, 224), (728, 276), (788, 304), (818, 340), (814, 384),
+                                               (690, 392), (560, 390), (548, 372), (556, 280)), COR, WHITE, YEL)))
+    COVERS.append((2, cut("hermes-agent", blob((548, 380), (680, 380), (816, 372), (828, 388), (816, 406), (690, 412), (552, 410), (540, 396)), BLUE, WHITE, WHITE)))
+    for x, y in ((664, 232), (686, 262), (714, 288)):
+        cut("hermes-agent", blob((x - 38, y + 24), (x - 34, y + 32), (x + 4, y + 8), (x + 1, y - 1)), YEL, BLUE, BLUE)
+    cut("openclaw", band(20, -20, 20, 0, -30), PINK, BLUE, RED)
+    cut("openclaw", blob((372, 404), (392, 358), (462, 312), (494, 236), (488, 160), (462, 112), (420, 66), (414, 112), (374, 150), (362, 214), (346, 244), (328, 214), (326, 150), (342, 92), (352, 30), (300, 34),
+                         (200, 20), (110, 58), (76, 140), (88, 240), (146, 324), (216, 366), (234, 404), (222, 470), (384, 470)),
+        RED, "#fff6d8", YEL,
+        blob((372, 404), (392, 358), (466, 312), (502, 238), (494, 164), (462, 116), (406, 76), (408, 116), (374, 152), (362, 214), (346, 244), (328, 214), (326, 150), (350, 98), (374, 44), (304, 34),
+             (200, 16), (106, 56), (72, 140), (84, 240), (144, 326), (216, 366), (234, 404), (222, 470), (384, 470)), 5)
     cut("hi", band(-20, 10, 40, 0, -30), YEL, BLUE, RED)
     cut("hi", blob((230, 60), (420, 20), (560, 120), (500, 300), (540, 520), (200, 520), (260, 300)), COR, "#fff6d8", YEL,
         blob((300, 40), (440, 10), (540, 90), (560, 280), (480, 520), (140, 520), (210, 330)), 14)
@@ -330,8 +371,9 @@ W = {
         "free-search-mcp": ["PAPERS, PAGES, NEWS. ", "NO API KEY. ", "ASK ONCE, SEARCH EVERYWHERE. ", "FETCH, READ, CITE. ", "ONE BINARY. ", "FOUND IT. ", "HERE IT IS. "],
         "Super-Cage": ["CHECK FIRST, THEN OPEN. ", "INSIDE THE CAGE, WORK FREELY. ", "ISOLATED BY DEFAULT. ", "CLAUDE CODE, CODEX. ", "NOTHING LEAKS. "],
         "university-helper": ["GO TO SLEEP. ", "IT IS STILL WORKING. ", "SIGN IN, WATCH, ANSWER. ", "DONE BEFORE DAWN. ", "ZZZ ZZZ ZZZ. ", "NEXT CHAPTER. ", "GOOD NIGHT. "],
-        "corlinman": ["I REMEMBER THAT. ", "YOU TOLD ME LAST SPRING. ", "ASK ME IN THE GROUP CHAT. ", "I NEVER FORGET. ", "RUNS ON YOUR OWN MACHINE. ", "TOOLS READY. ", "STILL HERE. "],
-        "universe": ["FLY TO ANOTHER STAR. ", "AUTOMATE THE PLANET. ", "BUILD THE SPHERE. ", "ONE BLOCK AT A TIME. ", "LAND, MINE, LAUNCH. "],
+        "Dormice": ["SLEEP WHEN IDLE. ", "WAKE IN FIFTY MILLISECONDS. ", "FREEZE, STOP, ARCHIVE, RESTORE. ", "ONE MACHINE. ", "SANDBOXES THAT LIVE FOREVER. ", "IDLE COSTS NOTHING. ", "CURL UP. "],
+        "hermes-agent": ["CARRY THE WORD. ", "FAST FEET. ", "MESSAGES WAIT IN LINE. ", "RUN, RUN, RUN. ", "NOTHING GETS OVERWRITTEN. ", "NEXT MESSAGE, PLEASE. ", "DELIVERED. "],
+        "openclaw": ["PINCH. ", "NO MORE REPEATED CONTEXT. ", "THE RIGHT SESSION. ", "TELEGRAM, WEBCHAT, FEISHU. ", "SAY SO WHEN YOU ARE DONE. ", "OPEN, CLOSE. ", "SNAP. "],
         "upstream": ["MERGED. "],
         "hi": ["WRITE TO ME. ", "SAY HELLO. ", "TELL ME WHAT YOU ARE BUILDING. ", "THE LINE ENDS HERE. ", "HI, HI, HI. ", "BUG REPORTS WELCOME. ", "SEE YOU UPSTREAM. "],
     },
@@ -342,8 +384,9 @@ W = {
         "free-search-mcp": ["网页，论文，新闻。", "不要密钥。", "问一次，到处搜。", "打开，读完，注明出处。", "一个程序。", "找到了。", "在这里。"],
         "Super-Cage": ["先检查，再放行。", "笼子里随便干活。", "默认隔离。", "离开电脑，手机接着用。", "一笔画成的鸟笼。"],
         "university-helper": ["去睡吧。", "它还在干活。", "签到，看课，答题。", "天亮前做完。", "呼噜呼噜。", "下一章。", "晚安。"],
-        "corlinman": ["这件事我记得。", "你去年春天说过。", "在群里叫我。", "我不会忘。", "跑在你自己的机器上。", "工具都备好了。", "我还在。"],
-        "universe": ["开飞船去别的恒星。", "把整颗星球自动化。", "造戴森球。", "一块一块来。", "降落，采矿，起飞。"],
+        "Dormice": ["闲着就睡。", "五十毫秒醒来。", "冻结，停机，归档，恢复。", "一台机器就够。", "沙箱一直都在。", "空闲不花钱。", "蜷起来。"],
+        "hermes-agent": ["把话带到。", "跑得快。", "消息排队等着。", "跑，跑，跑。", "不会互相覆盖。", "下一条。", "送到了。"],
+        "openclaw": ["夹住。", "上下文不再重复。", "会话不会认错。", "电报，网页，飞书。", "做完了会说一声。", "张开，合上。", "咔嚓。"],
         "upstream": ["合并。"],
         "hi": ["写信给我。", "打个招呼。", "说说你在做什么。", "线到这里收笔。", "你好你好。", "欢迎报错。", "上游见。"],
     },
@@ -359,8 +402,10 @@ SAY = {
         "free-search-mcp": "Web and paper search for any agent. One binary, no API key, no signup.",
         "Super-Cage": "Isolated machines for Claude Code and Codex. The network opens after checks pass.",
         "university-helper": "A campus study assistant. It keeps working after you nod off.",
-        "corlinman": "A self-hosted agent with a long memory and a seat in every group chat.",
-        "universe": "A Minecraft mod. Fly to other stars, automate planets, build a Dyson sphere.",
+        "Dormice": "Permanent sandboxes for AI agents. I work on the installer, firewall, health checks and file transfers.",
+        "hermes-agent": "The agent from Nous Research. I made messages sent while it is busy wait in line.",
+        "openclaw": "The personal AI assistant. I fixed repeated context in Telegram and session status in webchat.",
+        "merged": "PRs merged",
         "upstream": "pull requests merged into other people’s projects",
     },
     "zh": {
@@ -371,8 +416,10 @@ SAY = {
         "free-search-mcp": "让任何 Agent 都能搜网页、查论文。一个程序，不要密钥，不用注册。",
         "Super-Cage": "Claude Code、Codex 的隔离工作台。外网先检查，通过了才放行。",
         "university-helper": "校园学习助手。你睡着了，它还在后台干活。",
-        "corlinman": "自己部署的智能体。记得住事，会用工具，哪个群里都能找到它。",
-        "universe": "Minecraft 模组。开飞船去别的恒星，把整颗星球自动化，再造戴森球。",
+        "Dormice": "给 AI Agent 用的永久沙箱。我做安装脚本、防火墙、自检和文件传输。",
+        "hermes-agent": "Nous Research 的智能体。它忙的时候收到的消息，我让它们排队处理。",
+        "openclaw": "个人 AI 助理。我修了 Telegram 重复上下文和网页聊天的会话状态。",
+        "merged": "个 PR 已合并",
         "upstream": "个 PR 合并进了别人的项目",
     },
 }
@@ -381,7 +428,7 @@ STREAMS = [((1, 2), "OPENCLAW", RED), ((3,), "HERMES-AGENT", MAG), ((4,), "SUB2A
            ((-1, -2, -3, -4, -5, -6), "DORMICE", "#e85a00")]
 # where captions go: x, y, width on the desktop sheet, colour
 PLACE = {"mathodology": (40, 150, 256, BLUE), "free-search-mcp": (540, 120, 270, BLUE), "Super-Cage": (40, 130, 276, BLUE), "university-helper": (450, 70, 360, VIO),
-         "corlinman": (40, 90, 262, BLUE), "universe": (596, 70, 226, BLUE)}
+         "Dormice": (520, 170, 240, BLUE), "hermes-agent": (40, 130, 250, BLUE), "openclaw": (520, 120, 250, BLUE)}
 
 
 def width(s, em):
@@ -497,8 +544,9 @@ class Sheet:
             while covers and covers[0][0] <= z:
                 c = covers.pop(0)[1]
                 if self.set_:
-                    far = np.hypot(*(self.middle() - (c[0] + c[6]) / 2).T)
-                    self.set_ = [g for g, x in zip(self.set_, far) if x > np.hypot(*(c[0] - c[6])) / 2 + em * .3]
+                    far = ndi.distance_transform_edt(~self.mask(c, w, h, 60))
+                    x, y = np.clip((self.middle() + 60).astype(int), 0, [w + 119, h + 119]).T
+                    self.set_ = [g for g, d in zip(self.set_, far[y, x]) if d > em * .4]
             q, n = self.p[a:b + 1] - [0, y0], self.nrm[a:b + 1]
             wide = half * self.gap + em * .5
             if half < 0 or q[:, 1].max() + wide < 0 or q[:, 1].min() - wide > h:
@@ -525,6 +573,11 @@ class Sheet:
                 '<style>%stext{font:%.2fpx m,h;white-space:pre}.d{text-anchor:middle;font-size:%gpx}.l0{opacity:.4}.q{display:none}@media(prefers-reduced-motion:reduce){.m{display:none}.q{display:inline}}.a{fill:%s}.b{fill:%s}</style>%s%s</svg>'
                 % (w, h, w, h, faces, em, 13.5 if self.lang == "en" else 12, RED, BLUE, self.collage(w, h, y0), "".join(self.top_)))
 
+    def mask(self, c, w, h, pad):
+        im = Image.new("1", (w + 2 * pad, h + 2 * pad))
+        ImageDraw.Draw(im).polygon([tuple(p + pad) for p in trace(c)], fill=1)
+        return np.asarray(im)
+
     def collage(self, w, h, y0):
         """Paper from the bottom up, each with the letters that lie on it. Letters the edge can reach are set on both sides of it."""
         mid = self.middle()
@@ -540,13 +593,9 @@ class Sheet:
             always[:] = True
             for t in np.linspace(0, 1, 9 if len(q) > 1 else 1):
                 c = q[0] * (1 - t) + q[-1] * t
-                s = np.linspace(0, 1, 16)[:, None]
-                line = np.concatenate([a * (1 - s) ** 3 + 3 * b * s * (1 - s) ** 2 + 3 * d * s * s * (1 - s) + e * s ** 3
-                                       for a, b, d, e in zip(c[:-1:3], c[1::3], c[2::3], c[3::3])])
-                im = Image.new("1", (w + 2 * pad, h + 2 * pad))
-                ImageDraw.Draw(im).polygon([tuple(p + pad) for p in line], fill=1)
-                ever |= np.asarray(im)
-                always &= np.asarray(im)
+                on = self.mask(c, w, h, pad)
+                ever |= on
+                always &= on
             r = self.em * .75
             ever = ndi.distance_transform_edt(~ever) <= r
             always = ndi.distance_transform_edt(always) > r
@@ -588,13 +637,14 @@ class Sheet:
         x, y, w, ink = PLACE[name]
         big, small = (30, 15) if self.wide else (22, 13)
         if not self.wide:
-            x, y, w = 52 if name in ("Super-Cage", "corlinman") else 20, h - 92, 330
+            x, y, w = 52 if name in ("Super-Cage", "openclaw") else 20, h - 92, 330 if name != "openclaw" else 320
         self.type(x, y, name, big, ink)
+        facts = "★ {stars:%s}" % REPO.get(name, name)
         if self.wide:
-            self.type(x, y + 28, "★ {stars:%s}" % name, 17, ink)
+            self.type(x, y + 28, facts + (" · {prs:%s} %s" % (REPO[name], SAY[self.lang]["merged"]) if name in REPO else ""), 17, ink)
             y += 28
         else:
-            self.type(x + width(name, big) + 14, y, "★ {stars:%s}" % name, 14, ink)
+            self.type(x + width(name, big) + 14, y, facts + (" · {prs:%s} %s" % (REPO[name], "PRs" if self.lang == "en" else "个 PR") if name in REPO else ""), 14, ink)
         for j, s in enumerate(wrap(SAY[self.lang][name], small, w)):
             self.type(x, y + 28 + j * small * 1.5, s, small, ink)
 
@@ -629,7 +679,7 @@ class Sheet:
 
     def on_upstream(self, h, y0):
         a = self.marks["river"]
-        n0 = [s[0] for s in SECTIONS].index("hi")
+        n0 = [s[0] for s in SECTIONS].index("upstream") + 1
         end = int(np.flatnonzero(self.p[:, 1] > self.tops[n0] - 6)[0])
         q, n = self.p[a:end], self.nrm[a:end]
         rise = self.rise
