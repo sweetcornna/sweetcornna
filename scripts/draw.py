@@ -655,7 +655,7 @@ class Sheet:
                 self.type(186, 72 + j * 26, s, 17, BLUE)
         else:
             self.type(18, 72, "{prs}", 58, BLUE)
-            for j, s in enumerate(wrap(SAY[self.lang]["upstream"], 13, 176)):
+            for j, s in enumerate(wrap(SAY[self.lang]["upstream"], 13, 200)):
                 self.type(96, 40 + j * 19, s, 13, BLUE)
 
     def on_hi(self, h, y0):
